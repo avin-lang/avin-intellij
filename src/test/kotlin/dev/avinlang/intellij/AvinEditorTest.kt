@@ -301,4 +301,92 @@ class AvinEditorTest : BasePlatformTestCase() {
         val icons = FileIconProvider.EP_NAME.extensionList.mapNotNull { it.getIcon(file, 0, project) }
         assertSame(AvinIcons.FILE, icons.first())
     }
+
+    fun `test the contract words are keywords where they open a clause or narrow a type`() {
+        val text = listOf(
+            "type Percent = int within 0..100",
+            "type Even = int where self rem 2 == 0",
+            "distinct type Celsius = real",
+            "opaque type Id = long",
+            "halve(n: int) -> int",
+            "    require n >= 0",
+            "    ensure result <= old(n), s\"was \${old(n)}\"",
+            "    n / 2",
+            "data Span(lo: int, hi: int)",
+            "    invariant lo <= hi",
+            "",
+        ).joinToString("\n")
+        myFixture.configureByText("main.avin", text)
+        val words = listOf(
+            1 to "type", 1 to "within", 2 to "where", 3 to "distinct", 3 to "type", 4 to "opaque", 4 to "type",
+            6 to "require", 7 to "ensure", 7 to "old", 10 to "invariant",
+        )
+        for ((line, word) in words) assertKeyword(text, line, word)
+    }
+
+    fun `test the contract words are ordinary names everywhere else`() {
+        val text = listOf(
+            "require(x)",
+            "require = 3",
+            "ensure(x)",
+            "invariant = self.invariant",
+            "within(timeout)",
+            "val where = distinct + opaque",
+            "old(n)",
+            "",
+        ).joinToString("\n")
+        myFixture.configureByText("main.avin", text)
+        val words = listOf(
+            1 to "require", 2 to "require", 3 to "ensure", 4 to "invariant", 5 to "within",
+            6 to "where", 6 to "distinct", 6 to "opaque", 7 to "old",
+        )
+        for ((line, word) in words) assertIdentifier(text, line, word)
+    }
+
+    fun `test the actor words, derive and select are keywords where they are contextual`() {
+        val text = listOf(
+            "actor Counter(start: int) receives CounterMsg",
+            "    receive",
+            "        _ -> stay",
+            "    stopping",
+            "        println(\"done\")",
+            "machine Door receives DoorEvent",
+            "    state Opened",
+            "        enter",
+            "            println(\"open\")",
+            "        leave",
+            "            println(\"shut\")",
+            "derive JsonEncoder for T",
+            "select",
+            "",
+        ).joinToString("\n")
+        myFixture.configureByText("main.avin", text)
+        val words = listOf(
+            1 to "actor", 1 to "receives", 2 to "receive", 3 to "stay", 4 to "stopping", 6 to "machine",
+            6 to "receives", 7 to "state", 8 to "enter", 10 to "leave", 12 to "derive", 13 to "select",
+        )
+        for ((line, word) in words) assertKeyword(text, line, word)
+    }
+
+    fun `test the actor words, derive and select are ordinary names everywhere else`() {
+        val text = listOf(
+            "val actor = machine",
+            "val receives = state",
+            "receive",
+            "enter",
+            "leave",
+            "stopping",
+            "    stay",
+            "    state = 3",
+            "derive(x)",
+            "val x = select + 1",
+            "",
+        ).joinToString("\n")
+        myFixture.configureByText("main.avin", text)
+        val words = listOf(
+            1 to "actor", 1 to "machine", 2 to "receives", 2 to "state", 3 to "receive", 4 to "enter",
+            5 to "leave", 6 to "stopping", 7 to "stay", 8 to "state", 9 to "derive", 10 to "select",
+        )
+        for ((line, word) in words) assertIdentifier(text, line, word)
+    }
 }
