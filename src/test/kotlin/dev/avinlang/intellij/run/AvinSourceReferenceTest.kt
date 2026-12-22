@@ -22,6 +22,17 @@ class AvinSourceReferenceTest {
     }
 
     @Test
+    fun `each place line of a plain trap report is a reference`() {
+        for (label in listOf("  at ", "  called at ", "  returning at ")) {
+            val line = label + "seek/dates.avin:11:3"
+            assertEquals(
+                listOf(SourceReference(label.length, line.length, "seek/dates.avin", 11, 3)),
+                findSourceReferences(line),
+            )
+        }
+    }
+
+    @Test
     fun `other files and partial places are not references`() {
         assertEquals(emptyList<SourceReference>(), findSourceReferences("at main.c:3:5, main.avin:3, notavin:1:1, x.avinx:1:1"))
     }

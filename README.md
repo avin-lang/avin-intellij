@@ -114,12 +114,13 @@ so running one test can also run another whose name contains its own.
 
 **Test results.** `avin test`'s report is shown in the test runner: a node per file, each test
 passed or failed with its time, and under a failure its reason and what it printed. A failed test
-navigates to the trap that stopped it (`… at clamp.avin:13:5`), and a passed one to its declaration.
+navigates to the trap that stopped it (the `at clamp.avin:13:5` line under the reason), and a passed one
+to its declaration.
 Diagnostics from a program that does not build are shown in the console as they are.
 
-**The console.** Places in a run's output, a trap's `avin: trap: <reason> at <file>:<line>:<col>`
-and a diagnostic's `--> <path>:<line>:<col>`, are links to the source. A trap names its file
-without a directory, so the file is looked for under the program's root.
+**The console.** Places in a run's output, a trap's `at <file>:<line>:<col>` (and `called at …`,
+`returning at …`) and a diagnostic's `--> <path>:<line>:<col>`, are links to the source. A trap names its file
+without a directory or from the program's root, so the file is looked for under that root.
 
 ## Building, checking, testing and formatting
 

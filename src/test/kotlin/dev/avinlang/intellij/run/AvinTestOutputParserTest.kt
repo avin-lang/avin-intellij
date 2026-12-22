@@ -24,10 +24,12 @@ class AvinTestOutputParserTest {
         |clamp.avin
         |  ok    clamps below the low bound  3ms
         |  FAIL  leavesInRange               4ms
-        |        assertion failed: four is left as it is at clamp.avin:13:5
+        |        assertion failed: four is left as it is
+        |        at clamp.avin:13:5
         |        > clamping 4
         |  FAIL  equality                    4ms
-        |        assertion failed: expected 4, found 3 at clamp.avin:19:5
+        |        assertion failed: expected 4, found 3
+        |        at clamp.avin:19:5
         |        > first line
         |        > second line
         |
@@ -40,7 +42,8 @@ class AvinTestOutputParserTest {
         |
         |sub/more.avin
         |  FAIL  adds two numbers  4ms
-        |        assertion failed: arithmetic at more.avin:5:5
+        |        assertion failed: arithmetic
+        |        at more.avin:5:5
         |  ok    alsoFine          4ms
         |
         |main.avin
@@ -62,11 +65,11 @@ class AvinTestOutputParserTest {
                 TestEvent.Finished("clamps below the low bound", 3),
                 TestEvent.Started("leavesInRange", sourceLocation(clamp, 13, 5)),
                 TestEvent.Output("leavesInRange", "clamping 4\n"),
-                TestEvent.Failed("leavesInRange", "assertion failed: four is left as it is at clamp.avin:13:5"),
+                TestEvent.Failed("leavesInRange", "assertion failed: four is left as it is\nat clamp.avin:13:5"),
                 TestEvent.Finished("leavesInRange", 4),
                 TestEvent.Started("equality", sourceLocation(clamp, 19, 5)),
                 TestEvent.Output("equality", "first line\nsecond line\n"),
-                TestEvent.Failed("equality", "assertion failed: expected 4, found 3 at clamp.avin:19:5"),
+                TestEvent.Failed("equality", "assertion failed: expected 4, found 3\nat clamp.avin:19:5"),
                 TestEvent.Finished("equality", 4),
                 TestEvent.SuiteFinished("clamp.avin"),
             ),
@@ -85,7 +88,7 @@ class AvinTestOutputParserTest {
                 TestEvent.Count(3),
                 TestEvent.SuiteStarted("sub/more.avin", sourceLocation(more, 1, 1)),
                 TestEvent.Started("adds two numbers", sourceLocation(more, 5, 5)),
-                TestEvent.Failed("adds two numbers", "assertion failed: arithmetic at more.avin:5:5"),
+                TestEvent.Failed("adds two numbers", "assertion failed: arithmetic\nat more.avin:5:5"),
                 TestEvent.Finished("adds two numbers", 4),
                 TestEvent.Started("alsoFine", testLocation(more, "alsoFine")),
                 TestEvent.Finished("alsoFine", 4),
@@ -127,6 +130,57 @@ class AvinTestOutputParserTest {
         File(root, "t.avin").writeText("")
         val events = parse(root, "running 1 test\n\nt.avin\n  FAIL  x  1ms\n        index out of bounds at helpers.avin:7:9\n\n0 passed, 1 failed — 1ms")
         assertTrue(events.toString(), events.contains(TestEvent.Started("x", sourceLocation(helper, 7, 9))))
+    }
+
+    private fun failureOf(root: File, vararg detail: String): List<TestEvent> = parse(
+        root,
+        "running 1 test\n\nt.avin\n  FAIL  x  1ms\n" + detail.joinToString("") { "        $it\n" } +
+            "\n0 passed, 1 failed — 1ms",
+    )
+
+    private fun files(): Pair<File, File> {
+        val root = temp.newFolder("p")
+        File(root, "t.avin").writeText("")
+        return root to File(root, "seek/dates.avin").apply { parentFile.mkdirs(); writeText("") }
+    }
+
+    @Test
+    fun `a wrapped reason and every place are the message, and the trap's place is the at line`() {
+        val (root, dates) = files()
+        for (second in listOf("called at t.avin:9:3", "returning at t.avin:9:3")) {
+            val detail = arrayOf("requirement failed: `n >= 0`;", "`n` was -3", "", "  indented", "at seek/dates.avin:11:3", second)
+            val events = failureOf(root, *detail, "> printed")
+            assertTrue(events.toString(), events.contains(TestEvent.Started("x", sourceLocation(dates, 11, 3))))
+            assertTrue(events.toString(), events.contains(TestEvent.Failed("x", detail.joinToString("\n"))))
+            assertTrue(events.toString(), events.contains(TestEvent.Output("x", "printed\n")))
+        }
+    }
+
+    @Test
+    fun `a reason line shaped like a place gives way to the trap's own, which follows it`() {
+        val (root, dates) = files()
+        for (first in listOf("at t.avin:1:1", "expected it at t.avin:1:1")) {
+            val events = failureOf(root, first, "at dates.avin:2:4")
+            assertTrue(events.toString(), events.contains(TestEvent.Started("x", sourceLocation(dates, 2, 4))))
+        }
+    }
+
+    @Test
+    fun `a printed line that begins with at is output, and places no failure`() {
+        val (root, _) = files()
+        val events = failureOf(root, "exited with status 3", "> at seek/dates.avin:11:3", "> at noon")
+        assertTrue(events.toString(), events.contains(TestEvent.Started("x", testLocation(File(root, "t.avin"), "x"))))
+        assertTrue(events.toString(), events.contains(TestEvent.Failed("x", "exited with status 3")))
+        assertTrue(events.toString(), events.contains(TestEvent.Output("x", "at seek/dates.avin:11:3\nat noon\n")))
+    }
+
+    @Test
+    fun `an older avin's reason with its place on the same line still places the failure`() {
+        val (root, dates) = files()
+        val reason = "assertion failed: four at seek/dates.avin:11:3"
+        val events = failureOf(root, reason)
+        assertTrue(events.toString(), events.contains(TestEvent.Started("x", sourceLocation(dates, 11, 3))))
+        assertTrue(events.toString(), events.contains(TestEvent.Failed("x", reason)))
     }
 
     @Test

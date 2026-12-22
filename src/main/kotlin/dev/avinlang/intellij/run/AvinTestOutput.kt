@@ -18,7 +18,7 @@ sealed interface TestEvent {
     /** What a failed test printed. */
     data class Output(val name: String, val text: String) : TestEvent
 
-    /** Why the test failed: a trap's reason and place, or how its process ended. */
+    /** Why the test failed: a trap's reason and places, a line each, or how its process ended. */
     data class Failed(val name: String, val message: String) : TestEvent
 
     data class Finished(val name: String, val durationMs: Long) : TestEvent
@@ -40,7 +40,11 @@ fun testLocation(file: File, name: String): String = "$TEST_PROTOCOL://${file.pa
 private val RUNNING = Regex("""^running (\d+)(?: of \d+)? tests?$""")
 private val RESULT = Regex("""^  (ok  |FAIL)  (.*\S)\s+(\d+)ms$""")
 private val SUMMARY = Regex("""^\d+ passed, \d+ failed""")
-private val REASON_AT = Regex("""^(.*) at (\S+\.l?avin):(\d+):(\d+)$""")
+/** A trap's place on a line of its own, under its reason. */
+private val PLACE = Regex("""^at (.+\.l?avin):(\d+):(\d+)$""")
+
+/** A place at the end of the reason's own line, as an older avin reports it. */
+private val REASON_AT = Regex(""" at (\S+\.l?avin):(\d+):(\d+)$""")
 
 /** How the report indents what it says under a failed test. */
 private const val DETAIL = "        "
@@ -50,7 +54,9 @@ private const val PRINTED = "        >"
  * Reads `avin test`'s report a line at a time and says what it means for the test tree. The report
  * is `running N tests`; then for each file, a blank line, the file (named from the program's root
  * directory), and a line per test, `  ok    <name>  <ms>ms` or `  FAIL  <name>  <ms>ms`, a failure
- * followed by its reason and each line the test printed after `> `, all indented eight columns;
+ * followed by its reason, on one or more lines, then for a trap `at <file>:<line>:<col>` and any
+ * `called at` or `returning at` places, and each line the test printed after `> `, all indented
+ * eight columns (an older avin ends the reason's line with `at <file>:<line>:<col>` instead);
  * then `P passed, F failed — <ms>ms`. Files are found from [root], the program's root directory.
  * Lines before the report (a build's diagnostics) and after it are passed through as text.
  */
@@ -58,7 +64,7 @@ class AvinTestOutputParser(private val root: File) {
     private enum class Phase { BEFORE, REPORT, AFTER }
 
     private class Failure(val name: String, val durationMs: Long) {
-        var reason: String? = null
+        val reason = mutableListOf<String>()
         val printed = mutableListOf<String>()
     }
 
@@ -75,8 +81,7 @@ class AvinTestOutputParser(private val root: File) {
             if (line.startsWith(DETAIL) || line.startsWith(PRINTED)) {
                 when {
                     line.startsWith(PRINTED) -> f.printed += line.substring(PRINTED.length).removePrefix(" ")
-                    f.reason == null -> f.reason = line.substring(DETAIL.length)
-                    else -> f.printed += line.substring(DETAIL.length)
+                    else -> f.reason += line.substring(DETAIL.length)
                 }
                 return events
             }
@@ -143,12 +148,12 @@ class AvinTestOutputParser(private val root: File) {
 
     private fun closeFailure(f: Failure): List<TestEvent> {
         failure = null
-        val reason = f.reason ?: "failed"
-        val trap = REASON_AT.find(reason)
-        val location = trap?.let {
-            resolveSourceFile(it.groupValues[2], root, suiteFile)?.let { file ->
-                sourceLocation(file, it.groupValues[3].toInt(), it.groupValues[4].toInt())
-            }
+        val reason = if (f.reason.isEmpty()) "failed" else f.reason.joinToString("\n")
+        // The last `at` line is the trap's: a reason's own lines come before it.
+        val trap = f.reason.asReversed().firstNotNullOfOrNull { PLACE.find(it) }
+            ?: f.reason.firstOrNull()?.let { REASON_AT.find(it) }
+        val location = trap?.destructured?.let { (name, line, column) ->
+            resolveSourceFile(name, root, suiteFile)?.let { sourceLocation(it, line.toInt(), column.toInt()) }
         } ?: declarationOf(f.name)
         val events = mutableListOf<TestEvent>(TestEvent.Started(f.name, location))
         if (f.printed.isNotEmpty()) events += TestEvent.Output(f.name, f.printed.joinToString("\n", postfix = "\n"))

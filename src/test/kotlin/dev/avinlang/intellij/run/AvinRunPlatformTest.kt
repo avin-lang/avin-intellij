@@ -185,7 +185,8 @@ class AvinRunPlatformTest : BasePlatformTestCase() {
             |clamp.avin
             |  ok    clamps below the low bound  3ms
             |  FAIL  leavesInRange               4ms
-            |        assertion failed: four is left as it is at clamp.avin:12:5
+            |        assertion failed: four is left as it is
+            |        at clamp.avin:12:5
             |        > clamping 4
             |
             |1 passed, 1 failed — 7ms
@@ -212,7 +213,7 @@ class AvinRunPlatformTest : BasePlatformTestCase() {
         assertEquals(listOf("clamps below the low bound", "leavesInRange"), tests.map { it.name })
         assertTrue(tests[0].isPassed)
         assertTrue(tests[1].isDefect)
-        assertEquals("assertion failed: four is left as it is at clamp.avin:12:5", tests[1].errorMessage)
+        assertEquals("assertion failed: four is left as it is\nat clamp.avin:12:5", tests[1].errorMessage)
         assertEquals("$SOURCE_PROTOCOL://${File(dir, "clamp.avin").path}:12:5", tests[1].locationUrl)
         assertEquals("$TEST_PROTOCOL://${File(dir, "clamp.avin").path}::clamps below the low bound", tests[0].locationUrl)
     }

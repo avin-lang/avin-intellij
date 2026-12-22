@@ -7,9 +7,10 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import java.io.File
 
 /**
- * Links the places named in a run's output to the source: a trap's `avin: trap: <reason> at
- * clamp.avin:13:5`, a failed test's reason, and a diagnostic's `--> /path/clamp.avin:4:5`. A bare
- * file name is looked for under [root], the program's root directory.
+ * Links the places named in a run's output to the source: a trap's `at clamp.avin:13:5` (and
+ * `called at …`, `returning at …`), a failed test's places, and a diagnostic's
+ * `--> /path/clamp.avin:4:5`. A file not named in full is looked for under [root], the program's
+ * root directory.
  */
 class AvinSourceFilter(private val project: Project, private val root: File?) : Filter {
     override fun applyFilter(line: String, entireLength: Int): Filter.Result? {
